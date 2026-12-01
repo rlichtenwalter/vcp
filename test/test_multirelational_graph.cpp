@@ -173,3 +173,24 @@ TEST_CASE("multirelational_graph operator>> accepts the widest value r allows",
   iss >> g;
   REQUIRE(g.edge_value(g.neighbors_begin(g.vertices_begin())) == 3);
 }
+
+TEST_CASE("multirelational_graph operator>> accepts CRLF line endings", "[multirelational_graph]") {
+  // A trailing carriage return used to be swallowed by istream extraction;
+  // it must not become part of the last entry's value.
+  std::istringstream iss("1,1 2,3\r\n0,1\r\n0,3\r\n");
+  vcp::multirelational_graph<2> g;
+  iss >> g;
+  REQUIRE(g.vertex_count() == 3);
+  auto const v0 = g.vertices_begin();
+  REQUIRE(g.neighbors_end(v0) - g.neighbors_begin(v0) == 2);
+  REQUIRE(g.edge_value(g.neighbors_begin(v0) + 1) == 3);
+}
+
+TEST_CASE("multirelational_graph operator>> rejects tab-separated entries",
+          "[multirelational_graph][parse-error]") {
+  // Entries are separated by single spaces. A tab used to hide every entry
+  // after it inside the first entry's value field.
+  std::istringstream iss("1,1\t2,1\n0,1\n0,1\n");
+  vcp::multirelational_graph<2> g;
+  REQUIRE_THROWS_AS(iss >> g, std::invalid_argument);
+}

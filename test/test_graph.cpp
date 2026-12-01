@@ -191,3 +191,11 @@ TEST_CASE("graph operator>> skips empty tokens", "[graph]") {
   REQUIRE(g.vertex_id(g.target_of(g.neighbors_begin(g.vertices_begin()))) == 1);
   REQUIRE(g.vertex_id(g.target_of(g.neighbors_begin(g.vertices_begin()) + 1)) == 2);
 }
+
+TEST_CASE("graph operator>> accepts CRLF line endings", "[graph]") {
+  std::istringstream iss("1 2\r\n0\r\n0\r\n");
+  vcp::graph g;
+  iss >> g;
+  REQUIRE(g.vertex_count() == 3);
+  REQUIRE(g.edge_count() == 2);
+}

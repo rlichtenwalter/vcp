@@ -25,10 +25,14 @@ namespace vcp::detail {
 /**
  * @brief Call @p visit for each non-empty space-separated token of @p line.
  *
- * Empty tokens, produced by doubled, leading or trailing spaces, are
- * skipped: they name no vertex.
+ * A trailing carriage return is dropped first, so files with CRLF line
+ * endings parse the same as LF files. Empty tokens, produced by doubled,
+ * leading or trailing spaces, are skipped: they name no vertex.
  */
 template <class Visitor> void for_each_token(std::string_view line, Visitor &&visit) {
+  if (!line.empty() && line.back() == '\r') {
+    line.remove_suffix(1);
+  }
   std::size_t begin = 0;
   while (begin <= line.size()) {
     std::size_t end = line.find(' ', begin);

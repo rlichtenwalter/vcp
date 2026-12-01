@@ -172,3 +172,11 @@ TEST_CASE("directed_graph operator>> skips empty tokens", "[directed_graph]") {
   REQUIRE(g.out_neighbors_end(v0) - g.out_neighbors_begin(v0) == 2);
   REQUIRE(g.vertex_id(g.target_of(g.out_neighbors_begin(v0))) == 1);
 }
+
+TEST_CASE("directed_graph operator>> accepts CRLF line endings", "[directed_graph]") {
+  std::istringstream iss("1 2\r\n0\r\n0\r\n");
+  vcp::directed_graph g;
+  iss >> g;
+  REQUIRE(g.vertex_count() == 3);
+  REQUIRE(g.out_edge_count() == 4);
+}

@@ -80,11 +80,11 @@ void generate(std::istream &graph_in, std::istream &pairs, std::ostream &out) {
   std::size_t pair_number = 0;
   while (pairs >> first) {
     ++pair_number;
+    vcp::vertex_id_t const v1 = pair_vertex(first, pair_number, g.vertex_count());
     if (!(pairs >> second)) {
       throw std::invalid_argument("vertex pair " + std::to_string(pair_number) +
                                   ": missing second vertex id");
     }
-    vcp::vertex_id_t const v1 = pair_vertex(first, pair_number, g.vertex_count());
     vcp::vertex_id_t const v2 = pair_vertex(second, pair_number, g.vertex_count());
     out << profiler.generate_vector(vcp::const_vertex_iterator(g.vertices_begin() + v1),
                                     vcp::const_vertex_iterator(g.vertices_begin() + v2));
