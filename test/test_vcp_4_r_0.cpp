@@ -110,3 +110,32 @@ TEST_CASE("vcp<4,2,false> merge v2-drain tail loop routes to correct bucket",
   REQUIRE(it != counts.end());
   REQUIRE(it->second == 1);
 }
+
+TEST_CASE("vcp<4,2,false> does not count the pivot edge as a v3-v4 edge",
+          "[vcp_4_r_0][bug][ground-truth]") {
+  // Four vertices, one edge: (0,1) relation 1. For the pivot pair (0,1) the
+  // only {v3, v4} pair is {2,3}, so the vector must hold exactly one
+  // subgraph: (0,1)=1 and every other pair unconnected. The least-connected
+  // fill-in subtracts the edges already seen near the pivots from the
+  // global edge-type histogram, but never subtracted the pivot edge itself,
+  // so it also reported one subgraph whose v3-v4 edge was relation 1.
+  auto const g = parse("1,1\n"
+                       "0,1\n"
+                       "\n"
+                       "\n");
+  REQUIRE(g.vertex_count() == 4);
+
+  vcp::vcp<4, 2, false> v(g);
+  auto const counts = v.generate_vector(vertex_at(g, 0), vertex_at(g, 1));
+
+  unsigned long total = 0;
+  for (auto const &[address, count] : counts) {
+    total += count;
+  }
+  CHECK(total == 1);
+  auto const it = counts.find(canonical_of(1, 0, 0, 0, 0, 0));
+  REQUIRE(it != counts.end());
+  CHECK(it->second == 1);
+  auto const phantom = counts.find(canonical_of(1, 0, 0, 0, 0, 1));
+  CHECK((phantom == counts.end() || phantom->second == 0));
+}

@@ -13,6 +13,7 @@
 #include <ostream>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <type_traits>
 #include <utility>
 #include <vcp/multirelational_graph.hpp>
@@ -503,11 +504,17 @@ std::ostream &operator<<(std::ostream &os, multirelational_directed_graph<r> con
  * `<neighbor_id>,<bitmask>` representing out-edges. In-edges and their
  * bitmasks are derived automatically by inverting the out-edge list. An
  * empty line represents a vertex with no out-edges.
+ * Empty tokens (doubled, leading or trailing spaces) are skipped.
  *
  * @tparam r Number of edge relation bits.
  * @param is Input stream positioned at the first vertex line.
  * @param g  Graph object to populate; any previous contents are replaced.
+ *           Left unchanged if parsing throws.
  * @return Reference to @p is.
+ * @throws std::invalid_argument If an entry is not `<neighbor_id>,<bitmask>`
+ *         with both fields decimal integers, if the bitmask has bits at or
+ *         above position r, or if a neighbor id is not below the number of
+ *         lines read.
  */
 template <std::size_t r>
 std::istream &operator>>(std::istream &is, multirelational_directed_graph<r> &g) {
@@ -516,28 +523,24 @@ std::istream &operator>>(std::istream &is, multirelational_directed_graph<r> &g)
       std::pair<vertex_id_t, typename multirelational_directed_graph<r>::connectivity_address_type>>
       out_e_temp;
   std::string s1;
-  std::size_t edge_id(0);
 
   while (std::getline(is, s1, '\n')) {
-    out_v_temp.push_back(edge_id);
-    std::istringstream iss(s1);
-    std::string s2;
-    while (std::getline(iss, s2, ' ')) {
-      std::istringstream iss2(s2);
-      std::string neighbor_str;
-      std::string value_str;
-      getline(iss2, neighbor_str, ',');
-      getline(iss2, value_str, ',');
-      std::istringstream iss3(neighbor_str);
-      std::istringstream iss4(value_str);
-      vertex_id_t neighbor;
-      typename multirelational_directed_graph<r>::connectivity_address_type value;
-      iss3 >> neighbor;
-      iss4 >> value;
-      out_e_temp.push_back(std::pair{neighbor, value});
-      ++edge_id;
-    }
+    out_v_temp.push_back(out_e_temp.size());
+    detail::for_each_token(s1, [&](std::string_view token) {
+      auto const [neighbor, value] =
+          detail::split_edge_token(token, "multirelational_directed_graph");
+      out_e_temp.emplace_back(
+          detail::parse_vertex_id(neighbor, "multirelational_directed_graph"),
+          detail::parse_edge_value<
+              r, typename multirelational_directed_graph<r>::connectivity_address_type>(
+              value, "multirelational_directed_graph"));
+    });
   }
+  // Every id becomes a pointer into the vertex array below, so an id past
+  // the last line must be rejected before any pointer is formed.
+  detail::check_neighbor_ids(
+      out_v_temp, out_e_temp.size(), [&](std::size_t e) { return out_e_temp[e].first; },
+      "multirelational_directed_graph");
 
   g.num_vertices = out_v_temp.size();
   g.num_out_edges = out_e_temp.size();

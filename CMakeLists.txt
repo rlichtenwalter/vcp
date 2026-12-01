@@ -63,6 +63,7 @@ set(VCP_PUBLIC_HEADERS
     include/vcp/vcp_dynamic_mapper.hpp
     include/vcp/vcp_static_mapper.hpp
     include/vcp/detail/dense_or_sparse_map.hpp
+    include/vcp/detail/graph_parse.hpp
     include/vcp/detail/v3_buffer_bound.hpp
 )
 

@@ -156,3 +156,19 @@ TEST_CASE("directed_graph copy assignment deep-copies", "[directed_graph]") {
   b << dst;
   REQUIRE(a.str() == b.str());
 }
+
+TEST_CASE("directed_graph operator>> rejects neighbor ids beyond the last vertex",
+          "[directed_graph][parse-error]") {
+  std::istringstream iss("1 7\n2\n\n");
+  vcp::directed_graph g;
+  REQUIRE_THROWS_AS(iss >> g, std::invalid_argument);
+}
+
+TEST_CASE("directed_graph operator>> skips empty tokens", "[directed_graph]") {
+  auto const g = parse("1  2\n 2\n\n");
+  REQUIRE(g.vertex_count() == 3);
+  REQUIRE(g.out_edge_count() == 3);
+  auto const v0 = g.vertices_begin();
+  REQUIRE(g.out_neighbors_end(v0) - g.out_neighbors_begin(v0) == 2);
+  REQUIRE(g.vertex_id(g.target_of(g.out_neighbors_begin(v0))) == 1);
+}
