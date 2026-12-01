@@ -44,8 +44,7 @@ template <class Visitor> void for_each_token(std::string_view line, Visitor &&vi
 
 /** @brief True iff @p token is a non-empty run of decimal digits. */
 inline bool is_decimal(std::string_view token) noexcept {
-  return !token.empty() &&
-         std::all_of(token.begin(), token.end(), [](char c) { return c >= '0' && c <= '9'; });
+  return !token.empty() && std::ranges::all_of(token, [](char c) { return c >= '0' && c <= '9'; });
 }
 
 /**
