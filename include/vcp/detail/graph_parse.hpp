@@ -4,7 +4,6 @@
 #ifndef VCP_DETAIL_GRAPH_PARSE_HPP
 #define VCP_DETAIL_GRAPH_PARSE_HPP
 
-#include <algorithm>
 #include <charconv>
 #include <cstddef>
 #include <stdexcept>
@@ -48,7 +47,16 @@ template <class Visitor> void for_each_token(std::string_view line, Visitor &&vi
 
 /** @brief True iff @p token is a non-empty run of decimal digits. */
 inline bool is_decimal(std::string_view token) noexcept {
-  return !token.empty() && std::ranges::all_of(token, [](char c) { return c >= '0' && c <= '9'; });
+  // A plain loop rather than an algorithm: CI's clang-tidy lints this header
+  // standalone with interpolated flags, under which neither std::all_of
+  // (modernize-use-ranges) nor std::ranges::all_of (pre-C++20 library)
+  // passes.
+  for (char const c : token) {
+    if (c < '0' || c > '9') {
+      return false;
+    }
+  }
+  return !token.empty();
 }
 
 /**
