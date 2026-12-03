@@ -8,6 +8,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 No changes yet.
 
+## [2.3.2] - 2026-12-03
+
+### Changed
+
+- Bump pre-commit hooks: prettier 3.9.10 → 3.10.1, markdownlint-cli2 0.24.0 → 0.24.2
+
+### Fixed
+
+- Accept CRLF line endings in every graph file parser
+- Fix `vcp<4, r, false>` (r >= 2): 2.3.1 and earlier over-counted the pivot-edge class by 1 for each adjacent vertex pair; recompute results for adjacent pairs from those versions
+- Reject graph files and vcp_generate pairs whose vertex ids are out of range or malformed instead of reading out of bounds or stopping silently
+- Reject malformed multirelational graph entries (missing or extra fields, tab separators, non-numeric parts, values wider than r bits)
+- Reject unsupported n and r in vcp_generate instead of printing nothing
+- Skip empty tokens from doubled or leading spaces in graph files instead of adding an edge to vertex 0
+
 ## [2.3.1] - 2026-11-20
 
 ### Changed
@@ -220,7 +235,8 @@ No changes yet.
 - Static and dynamic subgraph-to-element mappers
 - CLI tools: `vcp_generate`, `vcp_map`, `directed_to_undirected`, `ell_2_pairs`
 
-[Unreleased]: https://github.com/rlichtenwalter/vcp/compare/v2.3.1...main
+[Unreleased]: https://github.com/rlichtenwalter/vcp/compare/v2.3.2...main
+[2.3.2]: https://github.com/rlichtenwalter/vcp/compare/v2.3.1...v2.3.2
 [2.3.1]: https://github.com/rlichtenwalter/vcp/compare/v2.3.0...v2.3.1
 [2.3.0]: https://github.com/rlichtenwalter/vcp/compare/v2.2.0...v2.3.0
 [2.2.0]: https://github.com/rlichtenwalter/vcp/compare/v2.1.0...v2.2.0
