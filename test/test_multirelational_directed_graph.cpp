@@ -12,6 +12,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <sstream>
+#include <stdexcept>
 
 #include <vcp/multirelational_directed_graph.hpp>
 
@@ -134,4 +135,70 @@ TEST_CASE("multirelational_directed_graph copy constructor deep-copies",
   o1 << g;
   o2 << g_copy;
   REQUIRE(o1.str() == o2.str());
+}
+
+TEST_CASE("multirelational_directed_graph operator>> rejects neighbor ids beyond the last vertex",
+          "[multirelational_directed_graph][parse-error]") {
+  std::istringstream iss("1,1 7,1\n0,1\n\n");
+  vcp::multirelational_directed_graph<2> g;
+  REQUIRE_THROWS_AS(iss >> g, std::invalid_argument);
+}
+
+TEST_CASE("multirelational_directed_graph operator>> skips empty tokens",
+          "[multirelational_directed_graph]") {
+  std::istringstream iss("1,1  2,2\n 0,1\n0,2 \n");
+  vcp::multirelational_directed_graph<2> g;
+  iss >> g;
+  REQUIRE(g.vertex_count() == 3);
+  auto const v0 = g.vertices_begin();
+  REQUIRE(g.out_neighbors_end(v0) - g.out_neighbors_begin(v0) == 2);
+  REQUIRE(g.vertex_id(g.target_of(g.out_neighbors_begin(v0))) == 1);
+  REQUIRE(g.edge_value(g.out_neighbors_begin(v0) + 1) == 2);
+}
+
+TEST_CASE("multirelational_directed_graph operator>> rejects malformed entries",
+          "[multirelational_directed_graph][parse-error]") {
+  vcp::multirelational_directed_graph<2> g;
+  for (char const *text : {
+           "1\n0,1\n",     // missing value: used to become an edge with value 0
+           "1,1,1\n0,1\n", // extra field
+           "1,x\n0,1\n",   // non-numeric value
+           "x,1\n0,1\n",   // non-numeric neighbor
+           "1,-1\n0,1\n",  // negative value
+           "1,4\n0,4\n",   // value needs bit 2, but r == 2
+       }) {
+    std::istringstream iss(text);
+    INFO(text);
+    REQUIRE_THROWS_AS(iss >> g, std::invalid_argument);
+  }
+}
+
+TEST_CASE("multirelational_directed_graph operator>> accepts the widest value r allows",
+          "[multirelational_directed_graph]") {
+  std::istringstream iss("1,3\n0,3\n");
+  vcp::multirelational_directed_graph<2> g;
+  iss >> g;
+  REQUIRE(g.edge_value(g.out_neighbors_begin(g.vertices_begin())) == 3);
+}
+
+TEST_CASE("multirelational_directed_graph operator>> accepts CRLF line endings",
+          "[multirelational_directed_graph]") {
+  // A trailing carriage return used to be swallowed by istream extraction;
+  // it must not become part of the last entry's value.
+  std::istringstream iss("1,1 2,3\r\n0,1\r\n0,3\r\n");
+  vcp::multirelational_directed_graph<2> g;
+  iss >> g;
+  REQUIRE(g.vertex_count() == 3);
+  auto const v0 = g.vertices_begin();
+  REQUIRE(g.out_neighbors_end(v0) - g.out_neighbors_begin(v0) == 2);
+  REQUIRE(g.edge_value(g.out_neighbors_begin(v0) + 1) == 3);
+}
+
+TEST_CASE("multirelational_directed_graph operator>> rejects tab-separated entries",
+          "[multirelational_directed_graph][parse-error]") {
+  // Entries are separated by single spaces. A tab used to hide every entry
+  // after it inside the first entry's value field.
+  std::istringstream iss("1,1\t2,1\n0,1\n0,1\n");
+  vcp::multirelational_directed_graph<2> g;
+  REQUIRE_THROWS_AS(iss >> g, std::invalid_argument);
 }

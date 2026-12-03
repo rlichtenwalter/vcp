@@ -13,7 +13,9 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <system_error>
+#include <vcp/detail/graph_parse.hpp>
 #include <vcp/graph.hpp>
 #include <vector>
 
@@ -383,39 +385,32 @@ inline std::ostream &operator<<(std::ostream &os, directed_graph const &g) {
  *
  * Expects one line per vertex with space-separated out-neighbor ids (0-based).
  * In-edges are derived automatically by inverting the out-edge list. An empty
- * line represents a vertex with no out-edges.
+ * line represents a vertex with no out-edges. Empty tokens (doubled, leading
+ * or trailing spaces) are skipped.
  *
  * @param is Input stream positioned at the first vertex line.
  * @param g  Directed graph object to populate; any previous contents are replaced.
+ *           Left unchanged if parsing throws.
  * @return Reference to @p is.
- * @throws std::invalid_argument If a token cannot be parsed as a vertex id.
+ * @throws std::invalid_argument If a token cannot be parsed as a vertex id,
+ *         or names a vertex not below the number of lines read.
  */
 inline std::istream &operator>>(std::istream &is, directed_graph &g) {
   std::vector<edge_id_t> out_v_temp;
   std::vector<vertex_id_t> out_e_temp;
   std::string s1;
-  std::size_t edge_id(0);
 
   while (std::getline(is, s1, '\n')) {
-    out_v_temp.push_back(edge_id);
-    std::istringstream iss(s1);
-    std::string s2;
-    while (std::getline(iss, s2, ' ')) {
-      // atol previously used here silently returns 0 on malformed input and
-      // overflows are UB. from_chars gives explicit errors and no locale
-      // dependency. Empty tokens (from trailing or doubled spaces) are
-      // preserved as zero to match the historical atol-on-empty behavior.
-      vertex_id_t parsed(0);
-      if (!s2.empty()) {
-        auto const [ptr, ec] = std::from_chars(s2.data(), s2.data() + s2.size(), parsed);
-        if (ec != std::errc{} || ptr != s2.data() + s2.size()) {
-          throw std::invalid_argument("directed_graph parse: invalid vertex id '" + s2 + "'");
-        }
-      }
-      out_e_temp.push_back(parsed);
-      ++edge_id;
-    }
+    out_v_temp.push_back(out_e_temp.size());
+    detail::for_each_token(s1, [&](std::string_view token) {
+      out_e_temp.push_back(detail::parse_vertex_id(token, "directed_graph"));
+    });
   }
+  // Every id becomes a pointer into the vertex array below, so an id past
+  // the last line must be rejected before any pointer is formed.
+  detail::check_neighbor_ids(
+      out_v_temp, out_e_temp.size(), [&](std::size_t e) { return out_e_temp[e]; },
+      "directed_graph");
 
   g.num_vertices = out_v_temp.size();
   g.num_out_edges = out_e_temp.size();

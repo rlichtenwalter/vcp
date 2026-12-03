@@ -13,11 +13,76 @@
 #include <memory>
 #include <ostream>
 #include <sstream>
+#include <stdexcept>
 #include <string>
+#include <string_view>
 #include <type_traits>
 #include <utility>
+#include <vcp/detail/graph_parse.hpp>
 #include <vcp/graph.hpp>
 #include <vector>
+
+namespace vcp::detail {
+
+/**
+ * @brief Parse a multirelational edge value: an r-bit relation bitmask.
+ *
+ * @tparam r     Number of relations; the value must fit in r bits.
+ * @tparam Value Connectivity address type of the graph (std::size_t, or a
+ *               fixed-width Boost.Multiprecision integer when r exceeds a
+ *               machine word).
+ * @param token  Token to parse; must be a whole decimal integer.
+ * @param parser Parser name used as the error-message prefix.
+ * @throws std::invalid_argument if the token is not a decimal integer or
+ *         does not fit in r bits. A wider value would index past the 2^r
+ *         slots of the profilers' edge-type tables.
+ */
+template <std::size_t r, class Value>
+Value parse_edge_value(std::string_view token, std::string_view parser) {
+  auto const fail = [&](char const *why) {
+    return std::invalid_argument(std::string(parser) + " parse: " + why + " '" +
+                                 std::string(token) + "'");
+  };
+  if (!is_decimal(token)) {
+    throw fail("invalid edge value");
+  }
+  if constexpr (std::is_same_v<Value, std::size_t>) {
+    std::size_t value = 0;
+    auto const [ptr, ec] = std::from_chars(token.data(), token.data() + token.size(), value);
+    if (ec != std::errc{} || ptr != token.data() + token.size()) {
+      throw fail("edge value out of range");
+    }
+    if constexpr (r < std::numeric_limits<std::size_t>::digits) {
+      if ((value >> r) != 0) {
+        throw fail("edge value has bits beyond the relation count in");
+      }
+    }
+    return value;
+  } else {
+    boost::multiprecision::cpp_int const value(std::string{token});
+    if ((value >> r) != 0) {
+      throw fail("edge value has bits beyond the relation count in");
+    }
+    return static_cast<Value>(value);
+  }
+}
+
+/**
+ * @brief Split a multirelational "j,value" token into its two fields.
+ *
+ * @throws std::invalid_argument unless the token holds exactly one comma.
+ */
+inline std::pair<std::string_view, std::string_view> split_edge_token(std::string_view token,
+                                                                      std::string_view parser) {
+  std::size_t const comma = token.find(',');
+  if (comma == std::string_view::npos || token.find(',', comma + 1) != std::string_view::npos) {
+    throw std::invalid_argument(std::string(parser) + " parse: expected 'neighbor,value', got '" +
+                                std::string(token) + "'");
+  }
+  return {token.substr(0, comma), token.substr(comma + 1)};
+}
+
+} // namespace vcp::detail
 
 namespace vcp {
 
@@ -393,38 +458,38 @@ std::ostream &operator<<(std::ostream &os, multirelational_graph<r> const &g) {
  * Expects one line per vertex with space-separated entries of the form
  * `<neighbor_id>,<bitmask>`. Each undirected edge must appear in both
  * directions. An empty line represents an isolated vertex.
+ * Empty tokens (doubled, leading or trailing spaces) are skipped.
  *
  * @tparam r Number of edge relation bits.
  * @param is Input stream positioned at the first vertex line.
  * @param g  Graph object to populate; any previous contents are replaced.
+ *           Left unchanged if parsing throws.
  * @return Reference to @p is.
+ * @throws std::invalid_argument If an entry is not `<neighbor_id>,<bitmask>`
+ *         with both fields decimal integers, if the bitmask has bits at or
+ *         above position r, or if a neighbor id is not below the number of
+ *         lines read.
  */
 template <std::size_t r> std::istream &operator>>(std::istream &is, multirelational_graph<r> &g) {
   std::vector<edge_id_t> v_temp;
   std::vector<std::pair<vertex_id_t, typename multirelational_graph<r>::connectivity_address_type>>
       e_temp;
   std::string s1;
-  std::size_t edge_id(0);
   while (std::getline(is, s1, '\n')) {
-    v_temp.push_back(edge_id);
-    std::istringstream iss1(s1);
-    std::string s2;
-    while (std::getline(iss1, s2, ' ')) {
-      std::istringstream iss2(s2);
-      std::string neighbor_str;
-      std::string value_str;
-      getline(iss2, neighbor_str, ',');
-      getline(iss2, value_str, ',');
-      std::istringstream iss3(neighbor_str);
-      std::istringstream iss4(value_str);
-      vertex_id_t neighbor;
-      typename multirelational_graph<r>::connectivity_address_type value;
-      iss3 >> neighbor;
-      iss4 >> value;
-      e_temp.push_back(std::pair{neighbor, value});
-      ++edge_id;
-    }
+    v_temp.push_back(e_temp.size());
+    detail::for_each_token(s1, [&](std::string_view token) {
+      auto const [neighbor, value] = detail::split_edge_token(token, "multirelational_graph");
+      e_temp.emplace_back(
+          detail::parse_vertex_id(neighbor, "multirelational_graph"),
+          detail::parse_edge_value<r, typename multirelational_graph<r>::connectivity_address_type>(
+              value, "multirelational_graph"));
+    });
   }
+  // Every id becomes a pointer into the vertex array below, so an id past
+  // the last line must be rejected before any pointer is formed.
+  detail::check_neighbor_ids(
+      v_temp, e_temp.size(), [&](std::size_t e) { return e_temp[e].first; },
+      "multirelational_graph");
 
   g.num_vertices = v_temp.size();
   g.num_edges = e_temp.size();

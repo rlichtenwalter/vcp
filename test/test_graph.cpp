@@ -169,3 +169,33 @@ TEST_CASE("graph copy assignment is a no-op on self", "[graph]") {
   REQUIRE(g.vertex_count() == 2);
   REQUIRE(g.edge_count() == 1);
 }
+
+TEST_CASE("graph operator>> rejects neighbor ids beyond the last vertex", "[graph][parse-error]") {
+  // Three lines, so ids 0..2 are valid. Id 7 used to become a pointer
+  // seven slots into a four-slot vertex array.
+  std::istringstream iss("1 7\n0\n\n");
+  vcp::graph g;
+  REQUIRE_THROWS_AS(iss >> g, std::invalid_argument);
+  std::istringstream boundary("1 3\n0\n\n");
+  REQUIRE_THROWS_AS(boundary >> g, std::invalid_argument);
+}
+
+TEST_CASE("graph operator>> skips empty tokens", "[graph]") {
+  // A doubled, leading or trailing space is not an edge to vertex 0.
+  std::istringstream iss("1  2\n 0\n0 \n");
+  vcp::graph g;
+  iss >> g;
+  REQUIRE(g.vertex_count() == 3);
+  REQUIRE(g.edge_count() == 2);
+  REQUIRE(g.neighbors_end(g.vertices_begin()) - g.neighbors_begin(g.vertices_begin()) == 2);
+  REQUIRE(g.vertex_id(g.target_of(g.neighbors_begin(g.vertices_begin()))) == 1);
+  REQUIRE(g.vertex_id(g.target_of(g.neighbors_begin(g.vertices_begin()) + 1)) == 2);
+}
+
+TEST_CASE("graph operator>> accepts CRLF line endings", "[graph]") {
+  std::istringstream iss("1 2\r\n0\r\n0\r\n");
+  vcp::graph g;
+  iss >> g;
+  REQUIRE(g.vertex_count() == 3);
+  REQUIRE(g.edge_count() == 2);
+}

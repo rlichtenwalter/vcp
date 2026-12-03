@@ -4,6 +4,7 @@
 #ifndef VCP_VCP_HPP
 #define VCP_VCP_HPP
 
+#include <array>
 #include <cstddef>
 #include <map>
 #include <type_traits>
@@ -109,9 +110,6 @@ public:
 private:
   graph_type const &g;
   vcp_dynamic_mapper<n, r, d> mapper;
-  void helper(std::array<const_vertex_iterator, n> &vertices, std::size_t current_index,
-              square_matrix<connectivity_address_type, n> &connectivity,
-              std::map<subgraph_address_type, unsigned long> &counts);
 };
 
 inline const_edge_iterator edge(graph const &g, const_vertex_iterator v1,
@@ -157,50 +155,89 @@ template <std::size_t n, std::size_t r, bool d>
   requires(n >= 2 && r >= 1)
 vcp<n, r, d>::vcp(graph_type const &graph) : g(graph) {}
 
-template <std::size_t n, std::size_t r, bool d>
-  requires(n >= 2 && r >= 1)
-void vcp<n, r, d>::helper(std::array<const_vertex_iterator, n> &vertices, std::size_t current_index,
-                          square_matrix<connectivity_address_type, n> &connectivity,
-                          std::map<subgraph_address_type, unsigned long> &counts) {
+namespace detail {
+
+/**
+ * @brief Recursive step of for_each_pivot_subgraph().
+ *
+ * Fills row/column @p current_index of @p connectivity for the vertex at
+ * `vertices[current_index]`, then either reports the completed subgraph or
+ * extends it with every later vertex. Vertices are chosen in increasing
+ * order, so each unordered set of non-pivot vertices is visited once.
+ */
+template <std::size_t n, bool d, typename Value, typename Graph, typename Visitor>
+void for_each_pivot_subgraph_from(Graph const &g, std::array<const_vertex_iterator, n> &vertices,
+                                  std::size_t current_index, square_matrix<Value, n> &connectivity,
+                                  Visitor &visit) {
   if (vertices[current_index] == vertices[0] || vertices[current_index] == vertices[1]) {
     return;
   }
   for (std::size_t index(0); index < current_index; ++index) {
     connectivity(index, current_index) =
-        edge_value(g, edge(g, vertices[index], vertices[current_index]));
+        static_cast<Value>(edge_value(g, edge(g, vertices[index], vertices[current_index])));
     if (d) {
       connectivity(current_index, index) =
-          edge_value(g, edge(g, vertices[current_index], vertices[index]));
+          static_cast<Value>(edge_value(g, edge(g, vertices[current_index], vertices[index])));
     }
   }
   if (n == current_index + 1) {
-    ++counts.insert(std::pair{mapper.canonical_subgraph_address(connectivity), 0}).first->second;
+    visit(std::as_const(connectivity));
   } else {
     for (const_vertex_iterator v(vertices[current_index] + 1); v != g.vertices_end(); ++v) {
       vertices[current_index + 1] = v;
-      helper(vertices, current_index + 1, connectivity, counts);
+      for_each_pivot_subgraph_from<n, d>(g, vertices, current_index + 1, connectivity, visit);
     }
   }
-  return;
 }
+
+/**
+ * @brief Naive enumeration of every n-vertex subgraph containing a pivot pair.
+ *
+ * Calls `visit(connectivity)` once for each set of n-2 distinct vertices
+ * drawn from V \ {v1, v2}, with `connectivity` holding the induced
+ * subgraph: index 0 is v1, index 1 is v2, and indices 2.. are the chosen
+ * vertices in increasing vertex order. For an undirected graph
+ * (`d == false`) only the upper triangle is filled. This is the O(|V|^(n-2))
+ * reference algorithm behind the primary `vcp` template; it is kept
+ * separate so that tests can check every specialization against it.
+ *
+ * @tparam n       Subgraph size, including the pivot pair.
+ * @tparam d       Whether edge direction is recorded (lower triangle filled).
+ * @tparam Value   Element type of the connectivity matrix.
+ * @param g        Graph to enumerate.
+ * @param v1       First pivot vertex.
+ * @param v2       Second pivot vertex.
+ * @param visit    Callable invoked with a `square_matrix<Value, n> const &`.
+ */
+template <std::size_t n, bool d, typename Value, typename Graph, typename Visitor>
+void for_each_pivot_subgraph(Graph const &g, const_vertex_iterator v1, const_vertex_iterator v2,
+                             Visitor &&visit) {
+  std::array<const_vertex_iterator, n> vertices{};
+  square_matrix<Value, n> connectivity;
+  connectivity(0, 1) = static_cast<Value>(edge_value(g, edge(g, v1, v2)));
+  if (d) {
+    connectivity(1, 0) = static_cast<Value>(edge_value(g, edge(g, v2, v1)));
+  }
+  vertices[0] = v1;
+  vertices[1] = v2;
+  for (const_vertex_iterator v3(g.vertices_begin()); v3 != g.vertices_end(); ++v3) {
+    vertices[2] = v3;
+    for_each_pivot_subgraph_from<n, d>(g, vertices, 2, connectivity, visit);
+  }
+}
+
+} // namespace detail
 
 template <std::size_t n, std::size_t r, bool d>
   requires(n >= 2 && r >= 1)
 std::map<typename vcp<n, r, d>::subgraph_address_type, unsigned long>
 vcp<n, r, d>::generate_vector(const_vertex_iterator v1, const_vertex_iterator v2) {
   std::map<subgraph_address_type, unsigned long> counts;
-  std::array<const_vertex_iterator, n> vertices;
-  square_matrix<connectivity_address_type, n> connectivity;
-  connectivity(0, 1) = edge_value(g, edge(g, v1, v2));
-  if (d) {
-    connectivity(1, 0) = edge_value(g, edge(g, v2, v1));
-  }
-  vertices[0] = v1;
-  vertices[1] = v2;
-  for (const_vertex_iterator v3(g.vertices_begin()); v3 != g.vertices_end(); ++v3) {
-    vertices[2] = v3;
-    helper(vertices, 2, connectivity, counts);
-  }
+  detail::for_each_pivot_subgraph<n, d, connectivity_address_type>(
+      g, v1, v2, [&](square_matrix<connectivity_address_type, n> const &connectivity) {
+        ++counts.insert(std::pair{mapper.canonical_subgraph_address(connectivity), 0})
+              .first->second;
+      });
   return counts;
 }
 

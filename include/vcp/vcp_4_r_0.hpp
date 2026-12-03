@@ -279,6 +279,7 @@ vcp<4, r, false>::generate_vector(const_vertex_iterator v1, const_vertex_iterato
   }
 
   // account for the least connected substructures
+  connectivity_address_type const v1v2(connectivity(0, 1));
   edge_types.for_each([&](connectivity_address_type key, unsigned long edge_count) {
     connectivity(2, 3) = key;
     unsigned long count = edge_count;
@@ -289,6 +290,15 @@ vcp<4, r, false>::generate_vector(const_vertex_iterator v1, const_vertex_iterato
         count -= !static_cast<bool>(connectivity(0, 1)) +
                  (2 + v3_count) * (g.vertex_count() - 2 - v3_count) - 3 * v4_count;
       }
+    }
+    // Self-correction for the pivot edge: edge_types counts v1-v2 itself,
+    // which can never be a v3-v4 edge, and temp_edge_types never sees it
+    // (the merge above skips v2 among v1's neighbors and vice versa). So
+    // when the current class is v1-v2's own, subtract 1, whether or not any
+    // edge of that class was seen near the pivots. The unconnected class
+    // makes its own correction above via !bool(v1v2).
+    if (key != 0 && key == v1v2) {
+      count -= 1;
     }
     counts.insert(std::pair{mapper.canonical_subgraph_address(connectivity), 0}).first->second +=
         count;

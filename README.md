@@ -20,7 +20,8 @@ The code base has two parts:
      combinations, plus naive fallbacks.
    - Static and dynamic subgraph-to-element mappers.
 2. **Four CLI tools** (in `tools/`):
-   - `vcp_generate` — generate VCP vectors for vertex pairs read from stdin.
+   - `vcp_generate` — generate VCP vectors for vertex pairs read from stdin (n
+     of 3 or 4; r of 1, 2 or 30).
    - `vcp_map` — output the subgraph-to-element mapping for a given VCP.
    - `directed_to_undirected` — convert a directed graph to undirected form.
    - `ell_2_pairs` — enumerate all vertex pairs at distance 2 from each other.

@@ -13,7 +13,9 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <system_error>
+#include <vcp/detail/graph_parse.hpp>
 #include <vector>
 
 namespace vcp {
@@ -299,38 +301,30 @@ inline std::ostream &operator<<(std::ostream &os, graph const &g) {
  * Expects one line per vertex with space-separated neighbor ids (0-based).
  * Each undirected edge must appear in both directions (i.e., if vertex u
  * lists v as a neighbor, v must also list u). An empty line represents an
- * isolated vertex.
+ * isolated vertex. Empty tokens (doubled, leading or trailing spaces) are
+ * skipped.
  *
  * @param is Input stream positioned at the first vertex line.
  * @param g  Graph object to populate; any previous contents are replaced.
+ *           Left unchanged if parsing throws.
  * @return Reference to @p is.
- * @throws std::invalid_argument If a token cannot be parsed as a vertex id.
+ * @throws std::invalid_argument If a token cannot be parsed as a vertex id,
+ *         or names a vertex not below the number of lines read.
  */
 inline std::istream &operator>>(std::istream &is, graph &g) {
   std::vector<edge_id_t> v_temp;
   std::vector<vertex_id_t> e_temp;
   std::string s1;
-  std::size_t edge_id(0);
   while (std::getline(is, s1, '\n')) {
-    v_temp.push_back(edge_id);
-    std::istringstream iss(s1);
-    std::string s2;
-    while (std::getline(iss, s2, ' ')) {
-      // atol previously used here silently returns 0 on malformed input and
-      // overflows are UB. from_chars gives explicit errors and no locale
-      // dependency. Empty tokens (from trailing or doubled spaces) are
-      // preserved as zero to match the historical atol-on-empty behavior.
-      vertex_id_t parsed(0);
-      if (!s2.empty()) {
-        auto const [ptr, ec] = std::from_chars(s2.data(), s2.data() + s2.size(), parsed);
-        if (ec != std::errc{} || ptr != s2.data() + s2.size()) {
-          throw std::invalid_argument("graph parse: invalid vertex id '" + s2 + "'");
-        }
-      }
-      e_temp.push_back(parsed);
-      ++edge_id;
-    }
+    v_temp.push_back(e_temp.size());
+    detail::for_each_token(s1, [&](std::string_view token) {
+      e_temp.push_back(detail::parse_vertex_id(token, "graph"));
+    });
   }
+  // Every id becomes a pointer into the vertex array below, so an id past
+  // the last line must be rejected before any pointer is formed.
+  detail::check_neighbor_ids(
+      v_temp, e_temp.size(), [&](std::size_t e) { return e_temp[e]; }, "graph");
 
   g.num_vertices = v_temp.size();
   g.num_edges = e_temp.size();
